@@ -74,6 +74,24 @@ stardoc(
     deps = ["//autoconf:autoconf_package_info_bzl"],
 )
 
+stardoc(
+    name = "cmake_checks",
+    out = "src/cmake_checks.md",
+    input = "//autoconf:cmake_checks.bzl",
+    table_of_contents_template = "@stardoc//stardoc:templates/markdown_tables/table_of_contents.vm",
+    tags = ["manual"],
+    deps = ["//autoconf:cmake_checks_bzl"],
+)
+
+stardoc(
+    name = "cmake_configure_file",
+    out = "src/cmake_configure_file.md",
+    input = "//autoconf:cmake_configure_file.bzl",
+    table_of_contents_template = "@stardoc//stardoc:templates/markdown_tables/table_of_contents.vm",
+    tags = ["manual"],
+    deps = ["//autoconf:cmake_configure_file_bzl"],
+)
+
 mdbook(
     name = "book",
     srcs = glob(["src/**/*.md"]) + [
@@ -85,6 +103,8 @@ mdbook(
         ":autoconf_srcs",
         ":autoconf_toolchain",
         ":checks",
+        ":cmake_checks",
+        ":cmake_configure_file",
     ],
     book = "book.toml",
     # Windows builds are typically super slow in CI so they're avoided.

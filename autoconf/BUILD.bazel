@@ -83,6 +83,23 @@ bzl_library(
 )
 
 bzl_library(
+    name = "cmake_checks_bzl",
+    srcs = ["cmake_checks.bzl"],
+    visibility = ["//visibility:public"],
+    deps = [":checks_bzl"],
+)
+
+bzl_library(
+    name = "cmake_configure_file_bzl",
+    srcs = ["cmake_configure_file.bzl"],
+    visibility = ["//visibility:public"],
+    deps = [
+        ":cc_autoconf_info_bzl",
+        "//autoconf/private:bzl_lib",
+    ],
+)
+
+bzl_library(
     name = "package_info_bzl",
     srcs = ["package_info.bzl"],
     visibility = ["//visibility:public"],
@@ -108,6 +125,7 @@ bzl_library(
 )
 
 exports_files([
+    "LICENSE.cmake",
     "autoconf_defaults.bzl",
     "autoconf_hdr.bzl",
     "autoconf_linkopts.bzl",
@@ -117,6 +135,8 @@ exports_files([
     "autoconf.bzl",
     "cc_autoconf_info.bzl",
     "checks.bzl",
+    "cmake_checks.bzl",
+    "cmake_configure_file.bzl",
     "defs.bzl",
     "package_info.bzl",
     "utils.bzl",

@@ -1,0 +1,5 @@
+/* autoconf_package_info results: C string literals, unless unquoted. */
+#define PACKAGE_NAME_AS_IS "cmake_mode"
+#define PACKAGE_NAME ""cmake_mode""
+#define PACKAGE_VERSION ""1.2.3""
+#define PACKAGE_STRING ""cmake_mode 1.2.3""

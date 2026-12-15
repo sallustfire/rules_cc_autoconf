@@ -1,0 +1,48 @@
+load("@rules_cc//cc:cc_binary.bzl", "cc_binary")
+load("@rules_cc//cc:cc_library.bzl", "cc_library")
+load("@rules_cc//cc:cc_test.bzl", "cc_test")
+load("//tools/cxxopts:cxxopts.bzl", "cxxopts", "linkopts")
+
+cc_library(
+    name = "configure",
+    srcs = ["configure.cc"],
+    hdrs = ["configure.h"],
+    cxxopts = cxxopts(),
+)
+
+cc_library(
+    name = "variables",
+    srcs = ["variables.cc"],
+    hdrs = ["variables.h"],
+    cxxopts = cxxopts(),
+    deps = ["@nlohmann_json//:json"],
+)
+
+cc_binary(
+    name = "cmake_configure_file",
+    srcs = ["main.cc"],
+    cxxopts = cxxopts(),
+    linkopts = linkopts(),
+    visibility = ["//visibility:public"],
+    deps = [
+        ":configure",
+        ":variables",
+    ],
+)
+
+cc_test(
+    name = "configure_test",
+    size = "small",
+    srcs = ["configure_test.cc"],
+    cxxopts = cxxopts(),
+    deps = [":configure"],
+)
+
+cc_test(
+    name = "variables_test",
+    size = "small",
+    srcs = ["variables_test.cc"],
+    cxxopts = cxxopts(),
+    linkopts = linkopts(),
+    deps = [":variables"],
+)

@@ -14,6 +14,8 @@
   - [autoconf_toolchain](./autoconf_toolchain.md)
   - [autoconf_package_info](./autoconf_package_info.md)
   - [checks](./checks.md)
+  - [cmake_checks](./cmake_checks.md)
+  - [cmake_configure_file](./cmake_configure_file.md)
 
 - [Gnulib](./gnulib.md)
 
