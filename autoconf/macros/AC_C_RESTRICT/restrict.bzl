@@ -29,7 +29,7 @@ load(
     "config_args",
     "create_config_dict",
     "get_cc_toolchain_info",
-    "get_environment_variables",
+    "get_check_env",
 )
 load("//autoconf/private:ctx_actions_write.bzl", "write")
 
@@ -65,7 +65,7 @@ def _ac_c_restrict_impl(ctx):
     # Set up the CC toolchain (same as the core autoconf rule).
     toolchain_info = get_cc_toolchain_info(ctx)
     config = create_config_dict(toolchain_info = toolchain_info)
-    env = get_environment_variables(ctx, toolchain_info)
+    env = get_check_env(ctx, toolchain_info)
 
     # Phase 1: Run the standard checker for each keyword variant.
     check_result_files = []
@@ -110,7 +110,7 @@ def _ac_c_restrict_impl(ctx):
             outputs = [result_file],
             mnemonic = "CcAutoconfCheck",
             progress_message = "CcAutoconfCheck %{label} - " + cache_name,
-            env = env | ctx.configuration.default_shell_env,
+            env = env,
             tools = toolchain_info.cc_toolchain.all_files,
             # TODO: https://github.com/periareon/rules_cc_autoconf/issues/148
             execution_requirements = {"supports-path-mapping": ""} if bazel_features.rules.write_action_has_execution_requirements else {},
