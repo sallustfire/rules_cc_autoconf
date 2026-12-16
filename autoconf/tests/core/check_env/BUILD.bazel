@@ -1,0 +1,70 @@
+load("@rules_cc//cc:defs.bzl", "cc_toolchain")
+load("//autoconf:autoconf.bzl", "autoconf")
+load("//autoconf:checks.bzl", "checks")
+load(":check_env_action_test.bzl", "check_env_action_test", "path_env_cc_toolchain_config")
+load(":check_env_test_suite.bzl", "check_env_test_suite")
+
+check_env_test_suite(name = "check_env_tests")
+
+# A target platform that only the toolchain below matches: the host, with one more constraint.
+# Execution stays on the host, so the tools that run the checks use the host's toolchain.
+constraint_setting(name = "check_env_setting")
+
+constraint_value(
+    name = "check_env_toolchain",
+    constraint_setting = ":check_env_setting",
+)
+
+platform(
+    name = "platform",
+    constraint_values = [":check_env_toolchain"],
+    parents = ["@platforms//host"],
+)
+
+path_env_cc_toolchain_config(name = "cc_toolchain_config")
+
+filegroup(name = "empty")
+
+cc_toolchain(
+    name = "cc_toolchain_impl",
+    all_files = ":empty",
+    ar_files = ":empty",
+    as_files = ":empty",
+    compiler_files = ":empty",
+    dwp_files = ":empty",
+    linker_files = ":empty",
+    objcopy_files = ":empty",
+    strip_files = ":empty",
+    toolchain_config = ":cc_toolchain_config",
+)
+
+toolchain(
+    name = "cc_toolchain",
+    target_compatible_with = [":check_env_toolchain"],
+    toolchain = ":cc_toolchain_impl",
+    toolchain_type = "@bazel_tools//tools/cpp:toolchain_type",
+)
+
+autoconf(
+    name = "checks",
+    testonly = True,
+    checks = [
+        checks.AC_CHECK_HEADER("stdio.h"),
+        checks.AC_CHECK_SIZEOF("long"),
+    ],
+    tags = ["manual"],
+)
+
+# A check action's environment is the toolchain's over the default shell environment, with
+# the toolchain's PATH first (merge_check_env), in the core rule and in AC_C_RESTRICT's.
+check_env_action_test(
+    name = "autoconf_check_env_test",
+    size = "small",
+    target_under_test = ":checks",
+)
+
+check_env_action_test(
+    name = "restrict_check_env_test",
+    size = "small",
+    target_under_test = "//autoconf/macros/AC_C_RESTRICT",
+)

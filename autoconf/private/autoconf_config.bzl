@@ -696,3 +696,52 @@ def get_environment_variables(ctx, toolchain_info):
     # Merge compile and link environment variables, with compile taking precedence
     # since it has the critical INCLUDE paths for MSVC
     return link_env | compile_env
+
+def merge_check_env(default_shell_env, toolchain_env, path_separator):
+    """The environment of a checker action: the toolchain's over the default shell environment.
+
+    A check compiles and links a probe as the toolchain's own actions compile
+    and link code, so it needs the environment they get. rules_cc gives a
+    compile or link action the default shell environment (`--action_env`, and
+    the `PATH` Bazel computes for actions) with the toolchain's variables over
+    it. Bazel's MinGW-w64 GCC toolchain, for one, sets `PATH` to its `bin`
+    folder there: MSYS2's `gcc.exe` starts `cc1.exe` and `as.exe`, which load
+    DLLs that only that folder holds.
+
+    `PATH` keeps the default's entries after the toolchain's, since a
+    toolchain's `PATH` may name only its own folder, and the checker starts
+    each probe through the system shell (`std::system`), which it may need
+    `PATH` to find.
+
+    Args:
+        default_shell_env (dict[str, str]): The default shell environment
+            (`ctx.configuration.default_shell_env`).
+        toolchain_env (dict[str, str]): The toolchain's environment, from
+            `get_environment_variables`.
+        path_separator (str): The separator between `PATH` entries.
+
+    Returns:
+        dict[str, str]: The environment for the action.
+    """
+    env = default_shell_env | toolchain_env
+    toolchain_path = toolchain_env.get("PATH", "")
+    default_path = default_shell_env.get("PATH", "")
+    if toolchain_path and default_path:
+        env["PATH"] = toolchain_path + path_separator + default_path
+    return env
+
+def get_check_env(ctx, toolchain_info):
+    """The environment for a `CcAutoconfCheck` action (see `merge_check_env`).
+
+    Args:
+        ctx (ctx): The rule context.
+        toolchain_info (struct): From `get_cc_toolchain_info`.
+
+    Returns:
+        dict[str, str]: The environment for the action.
+    """
+    return merge_check_env(
+        ctx.configuration.default_shell_env,
+        get_environment_variables(ctx, toolchain_info),
+        ctx.configuration.host_path_separator,
+    )

@@ -18,7 +18,7 @@ load(
     "encode_result",
     "get_autoconf_toolchain_cache",
     "get_cc_toolchain_info",
-    "get_environment_variables",
+    "get_check_env",
     "merge_defaults",
 )
 load("//autoconf/private:condition_utils.bzl", "extract_condition_vars", "strip_macro_args")
@@ -448,11 +448,12 @@ def autoconf_impl_common(ctx, resolve_toolchain):
 
     config = create_config_dict(toolchain_info = toolchain_info)
 
-    # Get environment variables from the toolchain (like LIB, INCLUDE, PATH for MSVC)
-    # We need environment variables from both compile and link actions since the autoconf
-    # runner performs both compilation and linking. For MSVC, the INCLUDE environment
-    # variable from the compile action is crucial for finding standard headers like stdint.h
-    env = get_environment_variables(ctx, toolchain_info)
+    # The toolchain's environment (INCLUDE, LIB and PATH for MSVC, PATH for MinGW-w64 GCC)
+    # over the default shell environment, as for the toolchain's own compiles and links. We
+    # need the variables of both compile and link actions, since the checker both compiles and
+    # links. For MSVC, the INCLUDE variable from the compile action is crucial for finding
+    # standard headers like stdint.h.
+    env = get_check_env(ctx, toolchain_info)
 
     inputs = []
 
@@ -612,7 +613,7 @@ def autoconf_impl_common(ctx, resolve_toolchain):
             outputs = [check_result_file],
             mnemonic = "CcAutoconfCheck",
             progress_message = "CcAutoconfCheck %{label} - " + check_name,
-            env = env | ctx.configuration.default_shell_env,
+            env = env,
             tools = toolchain_info.cc_toolchain.all_files,
             # TODO: https://github.com/periareon/rules_cc_autoconf/issues/148
             execution_requirements = {"supports-path-mapping": ""} if bazel_features.rules.write_action_has_execution_requirements else {},
