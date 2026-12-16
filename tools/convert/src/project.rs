@@ -33,7 +33,7 @@ use crate::gnulib_lib::{
 };
 use crate::gnulibmk;
 use crate::index::PortIndex;
-use crate::ir::{Assign, AttrValue, Call, Each, Package, Raw, Rule, Statement, Target, strings};
+use crate::ir::{Assign, AttrValue, Call, CheckItem, Each, Package, Raw, Rule, Statement, Target, strings};
 use crate::licenses;
 use crate::lower;
 use crate::makefiles::{configured_subdirs, literal_substs, project_shape, subst_values};
@@ -52,18 +52,62 @@ use crate::translate::{
     provided_names, slug,
 };
 
-/// Automake conditionals gnulib spells with a macro the converter does not evaluate, and what the
-/// hand-written overlays use for them: variable -> (configuration label -> value).
-pub static KNOWN_SHELL_VARIABLES: LazyLock<IndexMap<&'static str, IndexMap<&'static str, i64>>> = LazyLock::new(|| {
+/// A shell variable gl_INIT computes outside any macro the ports carry, and the build-time check
+/// that computes it the way gnulib's configure does, against the target toolchain.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct KnownShellVariable {
+    /// The check's cache variable: a `_gl_` name, as gnulib caches no result for it.
+    pub cache: &'static str,
+    /// The preprocessor lines of a program that compiles exactly when configure sets the
+    /// variable to 1.
+    pub prologue: &'static [&'static str],
+    /// What gnulib-comp.m4 tests, for the generated comment.
+    pub why: &'static str,
+}
+
+/// Automake conditionals gnulib spells over a shell variable gl_INIT computes with a macro the
+/// converter does not evaluate, and the check that computes each: variable -> check.
+pub static KNOWN_SHELL_VARIABLES: LazyLock<IndexMap<&'static str, KnownShellVariable>> = LazyLock::new(|| {
     IndexMap::from([(
         "USES_MSVCRT",
-        IndexMap::from([
-            ("@rules_cc//cc/compiler:msvc-cl", 1),
-            ("@rules_cc//cc/compiler:clang-cl", 1),
-            (lower::DEFAULT_ARM, 0),
-        ]),
+        KnownShellVariable {
+            cache: "_gl_uses_msvcrt",
+            // `case "$host_os" in mingw* | windows*)` is native Windows, not Cygwin; there
+            // AC_EGREP_CPP's program, with no #include, finds its token when the compiler leaves
+            // _UCRT undefined: the old msvcrt. MSVC, clang-cl and a MinGW-w64 GCC built for msvcrt
+            // (MSYS2's MINGW64) all do.
+            prologue: &[
+                "#if !(defined _WIN32 && !defined __CYGWIN__) || defined _UCRT",
+                "#error \"not native Windows with the old msvcrt\"",
+                "#endif",
+            ],
+            why: "gnulib-comp.m4 sets it to 1 on mingw*/windows* hosts when an AC_EGREP_CPP finds _UCRT \
+                  undefined (the old msvcrt), else 0",
+        },
     )])
 });
+
+/// The checks that give `name` the value gnulib's configure would: `known`'s program compiled
+/// against the target toolchain, and the substitution its result selects.
+pub fn known_shell_variable_checks(name: &str, known: &KnownShellVariable) -> Vec<CheckItem> {
+    let code = Call::new("utils.AC_LANG_PROGRAM")
+        .arg(AttrValue::strings(known.prologue.iter().copied()))
+        .arg(AttrValue::strings(Vec::<String>::new()));
+    let mut probe = Call::new("checks.AC_TRY_COMPILE")
+        .kwarg("name", known.cache)
+        .kwarg("code", code);
+    probe.comments = vec![format!(
+        "{name}: {}. Compiled for the target, as configure does: the C runtime is the toolchain's, \
+         not the platform's.",
+        known.why
+    )];
+    let subst = Call::new("checks.AC_SUBST")
+        .arg(name)
+        .kwarg("condition", known.cache)
+        .kwarg("if_false", 0i64)
+        .kwarg("if_true", 1i64);
+    vec![probe.into(), subst.into()]
+}
 
 /// What a project conversion fails with: a decisions-file error (the translator's, a decision of
 /// the wrong shape), a file that cannot be read (Python's uncaught `OSError`), or a port BUILD
@@ -1364,10 +1408,12 @@ pub fn provide_unported_names(
         ));
     }
     // Shell variables gnulib-comp.m4 computes outside any macro the ports
-    // carry, and what the overlays provide for them: USES_MSVCRT is set by
-    // an AC_EGREP_CPP for _MSC_VER inside `case $host_os in mingw*|windows*`
-    // (the console-safe stdio module); the compiler says it directly.
-    for (name, arms) in KNOWN_SHELL_VARIABLES.iter() {
+    // carry: USES_MSVCRT is set by an AC_EGREP_CPP for _UCRT inside
+    // `case $host_os in mingw*|windows*` (the console-safe stdio module).
+    // Each is a check compiled for the target, never a select() on the
+    // compiler: a MinGW-w64 GCC runs on the old msvcrt or on UCRT as it was
+    // built, which no Bazel constraint says.
+    for (name, known_variable) in KNOWN_SHELL_VARIABLES.iter() {
         if known.contains(*name)
             || provided.contains(*name)
             || !state
@@ -1377,18 +1423,10 @@ pub fn provide_unported_names(
         {
             continue;
         }
-        for (label, arm_value) in arms {
-            let mut call = Call::new("checks.AC_SUBST").arg(*name).arg(*arm_value);
-            if *label == lower::DEFAULT_ARM {
-                call.comments = vec![format!(
-                    "{name}: gnulib-comp.m4 sets it by an AC_EGREP_CPP for _MSC_VER on mingw*/windows*; \
-                     the compiler says so directly."
-                )];
-            }
-            main.arm(label, Some(name)).push(call.into());
-        }
+        main.checks.extend(known_shell_variable_checks(name, known_variable));
         notes.push(format!(
-            "{name}: gnulib.mk condition over a shell variable gnulib-comp.m4 computes; provided per compiler"
+            "{name}: gnulib.mk condition over a shell variable gnulib-comp.m4 computes; a check compiled for the \
+             target"
         ));
     }
     // gnulib-tool --conditional-dependencies: gl_GNULIB_ENABLED_<module> says
@@ -2974,6 +3012,41 @@ mod tests {
             split_entry("config.h:"),
             ("config.h".to_string(), "config.h.in".to_string())
         );
+    }
+
+    #[test]
+    fn known_shell_variables_are_checks_compiled_for_the_target() {
+        let known = KNOWN_SHELL_VARIABLES["USES_MSVCRT"];
+        let checks = known_shell_variable_checks("USES_MSVCRT", &known);
+        let text = crate::emit::fmt_checks(&checks, "");
+        // No select() on the compiler: MinGW-w64 GCC is msvcrt or UCRT as it was built.
+        assert!(!text.contains("select("), "{text}");
+        assert!(!text.contains("cc/compiler"), "{text}");
+        let calls: Vec<&Call> = checks.iter().filter_map(CheckItem::as_call).collect();
+        assert_eq!(
+            calls.iter().map(|c| c.fn_name.as_str()).collect::<Vec<_>>(),
+            ["checks.AC_TRY_COMPILE", "checks.AC_SUBST"]
+        );
+        assert_eq!(calls[0].kwargs.get("name"), Some(&AttrValue::from("_gl_uses_msvcrt")));
+        assert_eq!(calls[1].args, vec![AttrValue::from("USES_MSVCRT")]);
+        assert_eq!(
+            calls[1].kwargs.get("condition"),
+            Some(&AttrValue::from("_gl_uses_msvcrt"))
+        );
+        assert_eq!(calls[1].kwargs.get("if_true"), Some(&AttrValue::Int(1)));
+        assert_eq!(calls[1].kwargs.get("if_false"), Some(&AttrValue::Int(0)));
+        // gnulib-comp.m4's test: native Windows (mingw*/windows*, so not Cygwin) and _UCRT
+        // undefined, with no #include, as its AC_EGREP_CPP program has none.
+        assert_eq!(
+            known.prologue,
+            [
+                "#if !(defined _WIN32 && !defined __CYGWIN__) || defined _UCRT",
+                "#error \"not native Windows with the old msvcrt\"",
+                "#endif",
+            ]
+        );
+        assert!(text.contains("utils.AC_LANG_PROGRAM("), "{text}");
+        assert!(!text.contains("#include"), "{text}");
     }
 
     #[test]

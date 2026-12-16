@@ -86,8 +86,8 @@ DECISIONS = {
     #   #endif
     # action_if_found: USES_MSVCRT=1
     # Decision: gnulib sets USES_MSVCRT=1 on mingw when the C runtime is the old msvcrt
-    # (_UCRT undefined).  Left out: with it unset, stdio-consolesafe.c is never
-    # compiled, which is right for MSVC and UCRT-based mingw.
+    # (_UCRT undefined).  Left out here: the converter gives USES_MSVCRT the same test
+    # as a check compiled for the target (project.rs, KNOWN_SHELL_VARIABLES).
     "probe:autoconf:egrep_Special": decision.IGNORE,
     # autoconf (configure.ac): configure.ac: AC_CACHE_CHECK([for an assembler syntax supported by this package], [gzip_cv_assembler], [gzi...: the cache value comes from shell around the probe, not from one probe
     # configure.ac:258-291:

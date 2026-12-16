@@ -615,6 +615,23 @@ def configure():
             for name, value in GNULIB_MODULE_INDICATOR_TEST_DEFINES.items()
         ] + [
             checks.AC_SUBST("GUARD_PREFIX", "GL"),
+            checks.AC_TRY_COMPILE(
+                name = "_gl_uses_msvcrt",
+                code = utils.AC_LANG_PROGRAM(
+                    [
+                        "#if !(defined _WIN32 && !defined __CYGWIN__) || defined _UCRT",
+                        "#error \"not native Windows with the old msvcrt\"",
+                        "#endif",
+                    ],
+                    [],
+                ),
+            ),
+            checks.AC_SUBST(
+                "USES_MSVCRT",
+                condition = "_gl_uses_msvcrt",
+                if_false = 0,
+                if_true = 1,
+            ),
         ] + select({
             ":dfltcc_enabled": [
                 checks.AC_DEFINE("IBM_Z_DFLTCC"),
@@ -626,16 +643,6 @@ def configure():
                 checks.AC_DEFINE("GNULIB_PORTCHECK", 1),
             ],
             "//conditions:default": [],
-        }) + select({
-            "@rules_cc//cc/compiler:clang-cl": [
-                checks.AC_SUBST("USES_MSVCRT", 1),
-            ],
-            "@rules_cc//cc/compiler:msvc-cl": [
-                checks.AC_SUBST("USES_MSVCRT", 1),
-            ],
-            "//conditions:default": [
-                checks.AC_SUBST("USES_MSVCRT", 0),
-            ],
         }),
         default_deps = GNULIB_M4_DEFAULT_DEPS,
         visibility = ["//visibility:private"],
