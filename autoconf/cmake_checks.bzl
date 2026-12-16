@@ -4,11 +4,16 @@ CMake's configure checks for the `autoconf` rule, evaluated at build time with
 the target's C or C++ toolchain like every rules_cc_autoconf check.
 
 Each macro takes CMake's arguments and returns a list of checks for `checks`.
-It compiles and links the program CMake 3.28's module of the same name builds
-(from `Modules/` of CMake's source), and stores its result under CMake's
-variable name with CMake's values: 1 when it passes, and unset when it fails,
-which `cmake_configure_file` renders as CMake renders an empty result. Like
-`try_compile()`, every check links, header checks included.
+Bar the two below, it compiles and links the program CMake 3.28's module of
+the same name builds (from `Modules/` of CMake's source), and stores its
+result under CMake's variable name with CMake's values: 1 when it passes, and
+unset when it fails, which `cmake_configure_file` renders as CMake renders an
+empty result. Like `try_compile()`, these checks link, header checks included.
+
+Two macros are compile-time probes instead: `check_type_size` finds the size
+by compiling, as `checks.AC_CHECK_SIZEOF` does, and sets the size, and
+`HAVE_<variable>` to `TRUE` or `FALSE`; `test_big_endian` reads the
+compiler's `__BYTE_ORDER__` and sets 1 or 0.
 
 CMake's `CMAKE_REQUIRED_*` state maps onto the arguments every macro takes:
 
