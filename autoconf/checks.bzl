@@ -2085,6 +2085,12 @@ def _ac_check_c_compiler_flag(
     macros.AC_CHECK_C_COMPILER_FLAG("-std=c99")
     ```
 
+    The flag is supported when a program compiles with it and the compiler says nothing of
+    skipping it: cl.exe, clang-cl and clang skip some options they do not take with a warning
+    and exit 0 (`D9002 : ignoring unknown option '-fno-strict-aliasing'`), so a GCC flag
+    comes out unsupported there, as configure's `-Werror` flag tests and CMake's
+    `check_compiler_flag` find.
+
     Args:
         flag: Compiler flag to test (e.g., `"-Wall"`, `"-std=c99"`): one option, passed to the
             compiler as a single argument.
@@ -2113,6 +2119,9 @@ def _ac_check_c_compiler_flag(
         "define": define,
         "language": language,
         "name": "flag_" + clean_flag,
+        # cl.exe, clang-cl and clang skip some options they do not take with a warning
+        # and exit 0 (cl's D9002): such a compile does not show the flag is taken.
+        "reject_ignored_copts": True,
         "type": "compile",
     }
     if requires:
@@ -2142,6 +2151,9 @@ def _ac_check_cxx_compiler_flag(
     macros.AC_CHECK_CXX_COMPILER_FLAG("-Wall")
     ```
 
+    The flag is supported when a program compiles with it and the compiler says nothing of
+    skipping it, as for `AC_CHECK_C_COMPILER_FLAG`.
+
     Args:
         flag: Compiler flag to test (e.g., `"-Wall"`, `"-std=c++17"`): one option, passed to the
             compiler as a single argument.
@@ -2170,6 +2182,9 @@ def _ac_check_cxx_compiler_flag(
         "define": define,
         "language": language,
         "name": "flag_" + clean_flag,
+        # cl.exe, clang-cl and clang skip some options they do not take with a warning
+        # and exit 0 (cl's D9002): such a compile does not show the flag is taken.
+        "reject_ignored_copts": True,
         "type": "compile",
     }
     if requires:

@@ -144,10 +144,13 @@ class CheckRunner {
      * @param language Language of the code ("c" or "cpp").
      * @param extra_copts Additional compiler flags appended after toolchain
      * flags.
+     * @param reject_ignored_copts Whether a compile that exits 0 still fails
+     * when the compiler's output says it skipped one of `extra_copts`.
      * @return true if compilation succeeded, false otherwise.
      */
     bool try_compile(const std::string& code, const std::string& language = "c",
-                     const std::vector<std::string>& extra_copts = {});
+                     const std::vector<std::string>& extra_copts = {},
+                     bool reject_ignored_copts = false);
 
     /**
      * @brief Try to link an object file into an executable.

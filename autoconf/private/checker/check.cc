@@ -251,6 +251,11 @@ std::optional<Check> Check::from_json(const void* json_data) {
         }
     }
 
+    if (json.contains("reject_ignored_copts") &&
+        json["reject_ignored_copts"].is_boolean()) {
+        check.reject_ignored_copts_ = json["reject_ignored_copts"].get<bool>();
+    }
+
     if (json.contains("linkopts") && json["linkopts"].is_array()) {
         std::vector<std::string> linkopts_list;
         for (const nlohmann::json& flag : json["linkopts"]) {

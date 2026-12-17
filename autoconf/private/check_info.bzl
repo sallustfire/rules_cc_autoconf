@@ -23,6 +23,7 @@ KNOWN_CHECK_FIELDS = {
     "library": "str: Single library name to link against (for AC_CHECK_LIB).",
     "linkopts": "list[str]: Extra linker flags for this check (e.g. ['-Wl,--as-needed']).",
     "name": "str: Cache variable name (e.g. 'ac_cv_header_stdio_h').",
+    "reject_ignored_copts": "bool: If true, a compile that exits 0 still fails when the compiler's output says it skipped one of the check's `copts` (cl.exe's D9002, clang-cl's unknown-argument warning). Set by the compiler flag checks.",
     "requires": "(list[str]): Requirements that must be truthy for the check to run.",
     "subst": "(str | bool | None): Substitution variable name for `@VAR@` replacement, or True to use the cache variable name.",
     "type": "str: Check type (compile, link, function, type, sizeof, alignof, etc.).",
@@ -118,6 +119,7 @@ def _autoconf_check_init(
         libraries = None,
         library = None,
         linkopts = None,
+        reject_ignored_copts = None,
         requires = None,
         subst = None,
         unquote = None):
@@ -143,6 +145,7 @@ def _autoconf_check_init(
     _validate_list_field("linkopts", linkopts)
     _validate_list_field("requires", requires)
     _validate_list_field("libraries", libraries)
+    _validate_bool_field("reject_ignored_copts", reject_ignored_copts)
 
     return {
         "code": code,
@@ -162,6 +165,7 @@ def _autoconf_check_init(
         "library": library,
         "linkopts": linkopts,
         "name": name,
+        "reject_ignored_copts": reject_ignored_copts,
         "requires": requires,
         "subst": subst,
         "type": type,
@@ -182,6 +186,11 @@ def _validate_code_field(name, code):
                 fail("Check '{}': every entry of a 'code' list must be a string, got {}.".format(name, type(program)))
     elif code != None and type(code) != "string":
         fail("Check '{}': 'code' must be a string or a list of strings, got {}.".format(name, type(code)))
+
+def _validate_bool_field(field_name, value):
+    """Fail if value is not None and not a bool."""
+    if value != None and type(value) != "bool":
+        fail("'{}' must be a bool, got {}".format(field_name, type(value)))
 
 def _validate_list_field(field_name, value):
     """Fail if value is not None and not a list."""

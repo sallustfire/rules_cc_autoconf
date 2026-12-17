@@ -65,6 +65,20 @@ cc_test(
 )
 
 cc_library(
+    name = "flag_diagnostics",
+    srcs = ["flag_diagnostics.cc"],
+    hdrs = ["flag_diagnostics.h"],
+    cxxopts = cxxopts(),
+)
+
+cc_test(
+    name = "flag_diagnostics_test",
+    srcs = ["flag_diagnostics_test.cc"],
+    cxxopts = cxxopts(),
+    deps = [":flag_diagnostics"],
+)
+
+cc_library(
     name = "check_runner",
     srcs = [
         "check_runner.cc",
@@ -83,6 +97,7 @@ cc_library(
         ":check_types",
         ":config",
         ":debug_logger",
+        ":flag_diagnostics",
         ":int_bisect",
         "//autoconf/private/common:file_util",
         "//tools/json",

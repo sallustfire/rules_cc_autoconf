@@ -41,6 +41,7 @@ _CONTENT_KEY_FIELDS = (
     "condition",
     "compile_defines",
     "copts",
+    "reject_ignored_copts",
     "linkopts",
     "includes",
     "members",

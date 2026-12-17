@@ -219,6 +219,18 @@ class Check {
     }
 
     /**
+     * @brief Whether the check fails when the compiler skips one of its
+     * copts.
+     *
+     * Set by the compiler flag checks (AC_CHECK_C_COMPILER_FLAG and
+     * AC_CHECK_CXX_COMPILER_FLAG).  cl.exe, clang-cl and clang skip some
+     * options they do not take with a warning and exit 0, so a compile that
+     * succeeds has not shown that the flag is taken; see
+     * compiler_ignored_flag.
+     */
+    bool reject_ignored_copts() const { return reject_ignored_copts_; }
+
+    /**
      * @brief Get extra linker flags for this check.
      * @return Optional vector of linker flags (e.g. {"-lpthread"}),
      *         or std::nullopt if not provided.
@@ -265,7 +277,8 @@ class Check {
     std::optional<std::vector<std::string>>
         compile_defines_{};  /// Defines to include in compilation code
     std::optional<std::vector<std::string>>
-        copts_{};  /// Extra compiler flags for this check
+        copts_{};                       /// Extra compiler flags for this check
+    bool reject_ignored_copts_{false};  /// Fail when the compiler skips a copt
     std::optional<std::vector<std::string>>
         linkopts_{};    /// Extra linker flags for this check
     CheckType type_{};  /// Type of check

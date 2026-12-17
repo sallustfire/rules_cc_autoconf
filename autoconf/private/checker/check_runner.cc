@@ -360,7 +360,8 @@ CheckResult CheckRunner::check_compile(const Check& check) {
         extra_copts = *check.copts();
     }
 
-    bool success = try_compile(code, check.language(), extra_copts);
+    bool success = try_compile(code, check.language(), extra_copts,
+                               check.reject_ignored_copts());
 
     std::optional<std::string> value;
     bool should_output = true;

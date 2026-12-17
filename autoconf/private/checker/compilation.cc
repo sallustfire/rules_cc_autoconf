@@ -14,6 +14,7 @@
 
 #include "autoconf/private/checker/check_runner.h"
 #include "autoconf/private/checker/debug_logger.h"
+#include "autoconf/private/checker/flag_diagnostics.h"
 #include "autoconf/private/checker/process.h"
 #include "autoconf/private/common/file_util.h"
 
@@ -194,6 +195,56 @@ int run_command(const std::string& label, const std::vector<std::string>& cmd) {
 }
 
 /**
+ * @brief Read a file whole, or nothing if it cannot be opened.
+ */
+std::string read_whole_file(const std::filesystem::path& path) {
+    std::ifstream file = open_ifstream(path);
+    if (!file.is_open()) return {};
+    return {std::istreambuf_iterator<char>(file),
+            std::istreambuf_iterator<char>()};
+}
+
+/**
+ * @brief Execute a compiler command and keep what it prints.
+ *
+ * Like run_command, but stdout and stderr go to the given files, whose
+ * contents are returned through `output`: a compiler flag check reads them
+ * for an option the compiler skipped although it exited 0.  The caller
+ * removes the files.
+ *
+ * @param label A label for debug logging (e.g., "compile").
+ * @param cmd Vector of command parts.
+ * @param stdout_path File for the command's stdout.
+ * @param stderr_path File for the command's stderr.
+ * @param output Set to stdout followed by stderr.
+ * @return The process exit code.
+ */
+int run_command_capturing(const std::string& label,
+                          const std::vector<std::string>& cmd,
+                          const std::filesystem::path& stdout_path,
+                          const std::filesystem::path& stderr_path,
+                          std::string* output) {
+#ifdef _WIN32
+    std::string full_cmd = build_command_string(cmd) + " >" +
+                           quote_if_needed(stdout_path.string()) + " 2>" +
+                           quote_if_needed(stderr_path.string());
+    DebugLogger::debug("Executing " + label + " command: " + full_cmd);
+    const int exit_code = std::system(full_cmd.c_str());
+#else
+    if (DebugLogger::is_verbose_debug_enabled()) {
+        DebugLogger::debug("Executing " + label +
+                           " command: " + build_command_string(cmd));
+    }
+    const int exit_code = run_process(cmd, stdout_path, stderr_path);
+#endif
+    *output = read_whole_file(stdout_path) + read_whole_file(stderr_path);
+    if (DebugLogger::is_verbose_debug_enabled() && !output->empty()) {
+        DebugLogger::debug(label + " output:\n" + *output);
+    }
+    return exit_code;
+}
+
+/**
  * @brief RAII helper for managing build artifacts (source, object, executable).
  *
  * Files are written into the provided directory (next to the check JSON file)
@@ -225,6 +276,8 @@ struct BuildDir {
         // /link block, so a probe leaves debug artifacts alongside the exe.
         file_remove(dir / (safe_id + ".pdb"), ec);
         file_remove(dir / (safe_id + ".ilk"), ec);
+        file_remove(dir / (safe_id + ".stdout"), ec);
+        file_remove(dir / (safe_id + ".stderr"), ec);
         file_remove(dir / safe_id, ec);
     }
 
@@ -256,6 +309,11 @@ struct BuildDir {
     /** @brief Get the path for an object file. */
     std::filesystem::path object_path(bool msvc) const {
         return dir / (safe_id + (msvc ? ".obj" : ".o"));
+    }
+
+    /** @brief Get the path for a command's captured stdout or stderr. */
+    std::filesystem::path output_path(const char* stream) const {
+        return dir / (safe_id + "." + stream);
     }
 
     /** @brief Get the path for an executable. */
@@ -409,7 +467,8 @@ std::string CheckRunner::get_file_extension(const std::string& language) {
 
 bool CheckRunner::try_compile(const std::string& code,
                               const std::string& language,
-                              const std::vector<std::string>& extra_copts) {
+                              const std::vector<std::string>& extra_copts,
+                              bool reject_ignored_copts) {
     BuildDir tmp(source_id_, source_dir_);
     std::optional<std::filesystem::path> source_file =
         tmp.write_source(code, get_file_extension(language));
@@ -430,7 +489,24 @@ bool CheckRunner::try_compile(const std::string& code,
         cmd.push_back(tmp.object_path(false).string());
     }
 
-    return run_command("compile", cmd) == 0;
+    if (!reject_ignored_copts || extra_copts.empty()) {
+        return run_command("compile", cmd) == 0;
+    }
+
+    // A compiler that does not take a flag may say so in a warning and exit
+    // 0 (cl.exe's D9002, clang-cl's unknown-argument warning): read what it
+    // printed, as configure's -Werror flag tests and CMake's
+    // check_compiler_flag do.
+    std::string output;
+    if (run_command_capturing("compile", cmd, tmp.output_path("stdout"),
+                              tmp.output_path("stderr"), &output) != 0) {
+        return false;
+    }
+    if (compiler_ignored_flag(output, extra_copts)) {
+        DebugLogger::debug("The compiler skipped a flag under test");
+        return false;
+    }
+    return true;
 }
 
 bool CheckRunner::try_link(const std::filesystem::path& object_file,

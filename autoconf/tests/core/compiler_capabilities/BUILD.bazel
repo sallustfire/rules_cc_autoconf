@@ -60,12 +60,59 @@ diff_test(
     }),
 )
 
+# GCC-style compilers on Windows (MinGW-w64 GCC).  clang-cl is left out: it
+# skips GCC's `-std=c99` and `-std=c++17` with "unknown argument ignored in
+# clang-cl" and exits 0, so it needs a golden of its own.
 diff_test(
     name = "diff_test_windows",
     file1 = "golden_config_windows.h.in",
     file2 = ":config.h",
+    target_compatible_with = ["@platforms//os:windows"] + select({
+        "@rules_cc//cc/compiler:clang-cl": ["@platforms//:incompatible"],
+        "@rules_cc//cc/compiler:msvc-cl": ["@platforms//:incompatible"],
+        "//conditions:default": [],
+    }),
+)
+
+# cl.exe has no `/std:c99` (it offers `/std:c11` and `/std:c17`): it warns
+# D9002 "ignoring unknown option" and exits 0, which the flag check reads as
+# the flag not being taken.
+diff_test(
+    name = "diff_test_msvc",
+    file1 = "golden_config_msvc.h.in",
+    file2 = ":config.h",
     target_compatible_with = select({
-        "@platforms//os:windows": [],
+        "@rules_cc//cc/compiler:msvc-cl": [],
+        "//conditions:default": ["@platforms//:incompatible"],
+    }),
+)
+
+# GCC compiles C under a C++-only option with a warning and exit 0 ("valid
+# for C++/ObjC++ but not for C"), as cl.exe does under an option it does not
+# know (D9002): the flag check reads the warning and answers no.  Clang takes
+# the option without a word, so this holds for GCC alone.
+autoconf(
+    name = "skipped_flag",
+    checks = [
+        checks.AC_CHECK_C_COMPILER_FLAG("-fno-rtti"),
+    ],
+    deps = [":package"],
+)
+
+autoconf_hdr(
+    name = "skipped_flag_config",
+    out = "skipped_flag_config.h",
+    template = "skipped_flag_config.h.in",
+    deps = [":skipped_flag"],
+)
+
+diff_test(
+    name = "diff_test_skipped_flag_gcc",
+    file1 = "golden_skipped_flag_gcc.h",
+    file2 = ":skipped_flag_config.h",
+    target_compatible_with = select({
+        "@rules_cc//cc/compiler:gcc": [],
+        "@rules_cc//cc/compiler:mingw-gcc": [],
         "//conditions:default": ["@platforms//:incompatible"],
     }),
 )
