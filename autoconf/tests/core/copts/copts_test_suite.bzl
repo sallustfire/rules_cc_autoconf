@@ -9,6 +9,7 @@ load("@bazel_skylib//lib:unittest.bzl", "analysistest", "asserts", "unittest")
 load("//autoconf/private:copts_utils.bzl", "copts_dialect", "copts_make_variable_words")
 
 _FLAGS = "bazel-out/k8-fastbuild/bin/pkg/copts.copts"
+_FLAGS_HEADER = "bazel-out/k8-fastbuild/bin/pkg/copts.copts.h"
 _HEADER = "bazel-out/k8-fastbuild/bin/pkg/copts.defines.h"
 
 def _gnu_compilers_test_impl(ctx):
@@ -17,8 +18,8 @@ def _gnu_compilers_test_impl(ctx):
         asserts.equals(env, "gnu", copts_dialect(compiler))
         asserts.equals(
             env,
-            ["@" + _FLAGS, "-include", _HEADER],
-            copts_make_variable_words(compiler, _FLAGS, _HEADER),
+            ["@" + _FLAGS, "-include", _FLAGS_HEADER, "-include", _HEADER],
+            copts_make_variable_words(compiler, _FLAGS, _HEADER, _FLAGS_HEADER),
         )
     return unittest.end(env)
 
@@ -29,8 +30,8 @@ def _clang_cl_test_impl(ctx):
     asserts.equals(env, "windows", copts_dialect("clang-cl"))
     asserts.equals(
         env,
-        ["@" + _FLAGS, "/FI" + _HEADER],
-        copts_make_variable_words("clang-cl", _FLAGS, _HEADER),
+        ["@" + _FLAGS, "/FI" + _FLAGS_HEADER, "/FI" + _HEADER],
+        copts_make_variable_words("clang-cl", _FLAGS, _HEADER, _FLAGS_HEADER),
     )
     return unittest.end(env)
 
@@ -44,16 +45,20 @@ def _msvc_test_impl(ctx):
     asserts.equals(
         env,
         ["/FI" + _HEADER],
-        copts_make_variable_words("msvc-cl", _FLAGS, _HEADER),
+        copts_make_variable_words("msvc-cl", _FLAGS, _HEADER, _FLAGS_HEADER),
     )
-    asserts.equals(env, [], copts_make_variable_words("msvc-cl", _FLAGS, None))
+    asserts.equals(env, [], copts_make_variable_words("msvc-cl", _FLAGS, None, _FLAGS_HEADER))
     return unittest.end(env)
 
 msvc_test = unittest.make(_msvc_test_impl)
 
 def _only_what_is_given_test_impl(ctx):
     env = unittest.begin(ctx)
-    asserts.equals(env, ["@" + _FLAGS], copts_make_variable_words("gcc", _FLAGS, None))
+    asserts.equals(
+        env,
+        ["@" + _FLAGS, "-include", _FLAGS_HEADER],
+        copts_make_variable_words("gcc", _FLAGS, None, _FLAGS_HEADER),
+    )
     asserts.equals(env, ["-include", _HEADER], copts_make_variable_words("gcc", None, _HEADER))
     asserts.equals(env, [], copts_make_variable_words("gcc", None, None))
     return unittest.end(env)

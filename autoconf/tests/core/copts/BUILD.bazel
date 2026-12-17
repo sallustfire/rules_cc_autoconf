@@ -1,3 +1,5 @@
+load("@bazel_skylib//rules:common_settings.bzl", "bool_flag")
+load("@rules_cc//cc:cc_library.bzl", "cc_library")
 load("@rules_cc//cc:cc_test.bzl", "cc_test")
 load("//autoconf:autoconf.bzl", "autoconf")
 load("//autoconf:autoconf_copts.bzl", "autoconf_copts")
@@ -142,6 +144,76 @@ autoconf_copts(
     copts = {"-fno-strict-aliasing": "NO_SUCH_RESULT_ANYWHERE"},
     tags = ["manual"],
     deps = [":autoconf"],
+)
+
+# A changed flag list compiles again.  A compile stays in Bazel's action cache
+# while the files in its cache key are unchanged, and that key holds only the
+# headers the compiler's dependency output (`.d` file, `/showIncludes`) names,
+# where a response file never appears; the header that holds the response
+# file's lines is what keeps the flags in it.  `recompile_flip` changes which
+# flag holds, and the test's arguments follow it: run the test once, then again
+# with the setting flipped in the same output base (CI does, after `//...`):
+#
+#     bazel test //autoconf/tests/core/copts:recompile_test
+#     bazel test //autoconf/tests/core/copts:recompile_test \
+#         --//autoconf/tests/core/copts:recompile_flip
+#
+# Without that header, the second run fails: both compiles are taken from the
+# first build, with the old flag.  Both ways a target takes the flags through
+# `deps` are covered: a cc_library's compile, and a cc_test's own.  Not under
+# msvc-cl, which reads no response file.
+bool_flag(
+    name = "recompile_flip",
+    build_setting_default = False,
+)
+
+config_setting(
+    name = "recompile_flipped",
+    flag_values = {":recompile_flip": "true"},
+)
+
+_NOT_MSVC_CL = select({
+    "@rules_cc//cc/compiler:msvc-cl": ["@platforms//:incompatible"],
+    "//conditions:default": [],
+})
+
+# SIZEOF_INT holds on every target: the flag the setting picks always applies.
+autoconf_copts(
+    name = "recompile_copts",
+    copts = select({
+        ":recompile_flipped": {"-DRECOMPILE_FLAGS=2": "SIZEOF_INT"},
+        "//conditions:default": {"-DRECOMPILE_FLAGS=1": "SIZEOF_INT"},
+    }),
+    target_compatible_with = _NOT_MSVC_CL,
+    deps = [":autoconf"],
+)
+
+cc_library(
+    name = "recompile_lib",
+    srcs = ["recompile_lib.c"],
+    hdrs = ["recompile_lib.h"],
+    copts = ["$(AUTOCONF_COPTS)"],
+    features = ["layering_check"],
+    target_compatible_with = _NOT_MSVC_CL,
+    toolchains = [":recompile_copts"],
+    deps = [":recompile_copts"],
+)
+
+cc_test(
+    name = "recompile_test",
+    srcs = ["recompile_test.c"],
+    args = select({
+        ":recompile_flipped": ["2"],
+        "//conditions:default": ["1"],
+    }),
+    copts = ["$(AUTOCONF_COPTS)"],
+    features = ["layering_check"],
+    target_compatible_with = _NOT_MSVC_CL,
+    toolchains = [":recompile_copts"],
+    deps = [
+        ":recompile_copts",
+        ":recompile_lib",
+    ],
 )
 
 copts_test_suite(

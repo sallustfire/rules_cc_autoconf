@@ -6,12 +6,18 @@
  *   copts_gen --dep NAME=path/to/result.json ... \
  *             --copt FLAG CONDITION ... \
  *             --dialect gnu|windows|msvc \
- *             --output flags.txt
+ *             --output flags.txt \
+ *             [--header flags.h]
  *
  * Each --copt's FLAG goes into the output, one per line and quoted for the
  * dialect, when its CONDITION holds over the --dep results.  Under the msvc
  * dialect (cl.exe) no flag can be applied, so a flag whose condition holds
  * is an error that names it; the output is then empty.
+ *
+ * --header also writes the output's lines, as C comments, to a header the
+ * compile force-includes: a compiler names that header in its dependency
+ * output, never the response file, so the header is what keeps the flags in
+ * Bazel's cache key for each compile that reads them.
  */
 
 #include <exception>
@@ -35,6 +41,7 @@ struct Args {
     std::vector<CoptEntry> copts{};
     CoptsDialect dialect = CoptsDialect::kGnu;
     std::string output{};
+    std::string header{};
 };
 
 bool parse_args(int argc, char* argv[], Args* args) {
@@ -73,6 +80,8 @@ bool parse_args(int argc, char* argv[], Args* args) {
             have_dialect = true;
         } else if (arg == "--output" && i + 1 < argc) {
             args->output = argv[++i];
+        } else if (arg == "--header" && i + 1 < argc) {
+            args->header = argv[++i];
         } else {
             std::cerr << "Error: unknown or incomplete argument: " << arg
                       << "\n";
@@ -137,6 +146,11 @@ int run(int argc, char* argv[]) {
         return 1;
     }
 
+    std::vector<std::string> lines;
+    for (const std::string& flag : flags) {
+        lines.push_back(quote_response_file_arg(flag, args.dialect));
+    }
+
     // Binary: the same bytes on every host, one flag per LF-ended line.
     std::ofstream out =
         open_ofstream(args.output, std::ios::out | std::ios::binary);
@@ -144,10 +158,22 @@ int run(int argc, char* argv[]) {
         std::cerr << "Error: cannot open " << args.output << "\n";
         return 1;
     }
-    for (const std::string& flag : flags) {
-        out << quote_response_file_arg(flag, args.dialect) << "\n";
+    for (const std::string& line : lines) {
+        out << line << "\n";
     }
-    return out.good() ? 0 : 1;
+    if (!out.good()) return 1;
+
+    if (!args.header.empty()) {
+        std::ofstream header =
+            open_ofstream(args.header, std::ios::out | std::ios::binary);
+        if (!header.is_open()) {
+            std::cerr << "Error: cannot open " << args.header << "\n";
+            return 1;
+        }
+        header << flags_header(lines);
+        if (!header.good()) return 1;
+    }
+    return 0;
 }
 
 }  // namespace

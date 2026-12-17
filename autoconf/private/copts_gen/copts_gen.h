@@ -63,4 +63,30 @@ std::vector<std::string> select_copts(
 std::string quote_response_file_arg(const std::string& arg,
                                     CoptsDialect dialect);
 
+/**
+ * @brief The header that stands for the response file in Bazel's cache key.
+ *
+ * Bazel keeps a header in a compile's cache key only when the compiler's
+ * dependency output (`.d` file, `/showIncludes`) names it, and a compiler
+ * never names a response file there.  So the response file's lines also go
+ * into this header, one C comment each, and the compile force-includes it:
+ * a change of flags changes a file the dependency output names, and the
+ * compile runs again.
+ *
+ * @param lines The response file's lines, as `quote_response_file_arg`
+ * writes them.
+ * @return The header's text: comments only, so it declares nothing.
+ */
+std::string flags_header(const std::vector<std::string>& lines);
+
+/**
+ * @brief One line's text as it may stand inside a C comment.
+ *
+ * A backslash, a byte outside printable ASCII, and the `*` or `/` that would
+ * close the comment or open one (`*` + `/`, `/` + `*`) are escaped with a
+ * backslash (`\xHH` for a byte), so two different lines give two different
+ * comments and GCC's and Clang's `-Wcomment` find nothing to warn about.
+ */
+std::string comment_text(const std::string& line);
+
 }  // namespace rules_cc_autoconf

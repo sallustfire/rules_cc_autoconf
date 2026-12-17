@@ -67,6 +67,14 @@ jobs:
       - name: Test (Windows)
         run: bazel $env:BAZEL_STARTUP_FLAGS test //...
         if: startswith(runner.os, 'Windows')
+      # A changed flag list compiles again: `//...` above built and ran
+      # recompile_test with one autoconf_copts flag; this run picks the other
+      # in the same output base, where a compile Bazel kept from the first
+      # build would still have the old one. Not on Windows, whose default
+      # toolchain is msvc-cl, which reads no response file.
+      - name: Test autoconf_copts recompiles (Unix)
+        run: bazel ${BAZEL_STARTUP_FLAGS[@]} test //autoconf/tests/core/copts:recompile_test --//autoconf/tests/core/copts:recompile_flip
+        if: startswith(runner.os, 'Windows') != true
 
       # Every comparison test leaves both sides, the diff, config.log and the
       # configure environment in its undeclared outputs; keep them for review.

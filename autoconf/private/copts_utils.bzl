@@ -24,13 +24,25 @@ def copts_dialect(compiler):
         return "windows"
     return "gnu"
 
-def copts_make_variable_words(compiler, flags_path, header_path):
+def _forced_include(compiler, path):
+    if compiler in _CL_DRIVERS:
+        return ["/FI" + path]
+    return ["-include", path]
+
+def copts_make_variable_words(compiler, flags_path, header_path, flags_header_path = None):
     """The words `$(AUTOCONF_COPTS)` expands to.
+
+    The response file comes with a forced include of the header that holds its lines: a
+    compiler names a forced include in its dependency output, never a response file, and Bazel
+    keys a compile only on the headers named there, so that header is what makes a change of
+    flags run the compile again.
 
     Args:
         compiler: The C++ toolchain's `compiler`.
         flags_path: The response file's exec path, or None without `copts`.
         header_path: The defines header's exec path, or None without `defines`.
+        flags_header_path: The exec path of the header that holds the response file's lines,
+            or None without `copts`.
 
     Returns:
         A list of compiler arguments.
@@ -38,9 +50,8 @@ def copts_make_variable_words(compiler, flags_path, header_path):
     words = []
     if flags_path and compiler not in _NO_RESPONSE_FILE:
         words.append("@" + flags_path)
+        if flags_header_path:
+            words.extend(_forced_include(compiler, flags_header_path))
     if header_path:
-        if compiler in _CL_DRIVERS:
-            words.append("/FI" + header_path)
-        else:
-            words.extend(["-include", header_path])
+        words.extend(_forced_include(compiler, header_path))
     return words

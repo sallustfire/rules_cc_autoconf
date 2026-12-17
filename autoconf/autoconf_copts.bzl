@@ -9,7 +9,9 @@ files that need it), `autoconf_copts` adds it only when the check result says so
 result is an action output, unknown at analysis time, so the flags travel in files that the
 compile reads:
 
-- `copts`: a response file of the flags whose condition holds, read as `@file`.
+- `copts`: a response file of the flags whose condition holds, read as `@file`, with a
+  header that holds the same lines as comments, read as a forced include (`-include file`,
+  or `/FI` under `clang-cl`), which keeps the flags in each compile's cache key (below).
 - `defines`: a header holding the `#define` lines `config.h` would hold for those names,
   read as a forced include (`-include file`, or `/FI` under `msvc-cl` and `clang-cl`).
 
@@ -49,6 +51,21 @@ cc_library(
 
 The flags and defines apply to the target's own sources, as its `copts` and `local_defines`
 do; they do not reach the targets that depend on it.
+
+`cc_library`, `cc_binary` and `cc_test` all take the files the same way, through `deps`, on
+every Bazel this ruleset supports (7.4.0 and later).  `additional_compiler_inputs` is not
+needed, and does not stand in for `deps`: it brings only this target's default outputs, which
+leave out the header that holds the response file's lines, with no module map for clang's
+`layering_check` to accept the forced includes from; and Bazel 7's `cc_binary` and `cc_test`
+have no such attribute.
+
+Why a change of flags compiles again: after a first build, Bazel keys each compile on the
+headers that the compiler's dependency output (the `.d` file, or `/showIncludes`) names, and
+drops the others from its action cache entry.  A compiler never names a response file there,
+so a compile that read the flags from it alone would stay cached with the old flags after
+they change, as after a toolchain update that changes a check's answer.  A compiler does name
+a forced include, so the header that holds the response file's lines is what keeps the flags
+in the key.
 
 Under `msvc-cl` no flag can be applied: Bazel's MSVC toolchain passes every compile through
 its own parameter file, and cl.exe does not read a response file named inside another.  A
@@ -91,9 +108,20 @@ def _defines_manifest(value):
         "substs": {},
     }, indent = " " * 4) + "\n"
 
-def _flags_file(ctx, merged, dialect):
-    """Run copts_gen over `copts`; returns the response file."""
+def _flags_files(ctx, merged, dialect):
+    """Run copts_gen over `copts`.
+
+    Returns:
+        The response file, and the header that holds its lines (None under msvc-cl, where no
+        compile reads the response file).
+    """
     flags_file = ctx.actions.declare_file(ctx.label.name + ".copts")
+
+    # A compiler names a forced include in its dependency output (`.d` file, `/showIncludes`)
+    # but never a response file, and Bazel keeps only the headers named there in a compile's
+    # cache key.  This header holds the response file's lines, so a change of flags is a change
+    # of a header the compile is keyed on.
+    flags_header = None if dialect == "msvc" else ctx.actions.declare_file(ctx.label.name + ".copts.h")
     args = ctx.actions.args()
     inputs = {}
     for flag, condition in ctx.attr.copts.items():
@@ -112,18 +140,20 @@ def _flags_file(ctx, merged, dialect):
     args.add_all(ctx.attr.copts.items(), map_each = _arg_map_copt)
     args.add("--dialect", dialect)
     args.add("--output", flags_file)
+    if flags_header:
+        args.add("--header", flags_header)
 
     ctx.actions.run(
         toolchain = None,
         executable = ctx.executable._copts_gen,
         arguments = [args],
         inputs = inputs.values(),
-        outputs = [flags_file],
+        outputs = [flags_file] + ([flags_header] if flags_header else []),
         mnemonic = "CcAutoconfCopts",
         # TODO: https://github.com/periareon/rules_cc_autoconf/issues/148
         execution_requirements = {"supports-path-mapping": ""} if bazel_features.rules.write_action_has_execution_requirements else {},
     )
-    return flags_file
+    return flags_file, flags_header
 
 def _defines_header(ctx, merged):
     """Render the `defines` as config.h renders them; returns the header."""
@@ -185,7 +215,7 @@ def _autoconf_copts_impl(ctx):
 
     cc_toolchain = find_cpp_toolchain(ctx)
     compiler = cc_toolchain.compiler
-    flags_file = _flags_file(ctx, merged, copts_dialect(compiler)) if ctx.attr.copts else None
+    flags_file, flags_header = _flags_files(ctx, merged, copts_dialect(compiler)) if ctx.attr.copts else (None, None)
     header = _defines_header(ctx, merged) if ctx.attr.defines else None
 
     files = [f for f in [flags_file, header] if f]
@@ -193,25 +223,28 @@ def _autoconf_copts_impl(ctx):
         compiler,
         flags_file.path if flags_file else None,
         header.path if header else None,
+        flags_header.path if flags_header else None,
     )
     return [
         DefaultInfo(files = depset(files)),
-        _cc_info(ctx, cc_toolchain, flags_file, header),
+        _cc_info(ctx, cc_toolchain, flags_file, [h for h in [flags_header, header] if h]),
         platform_common.TemplateVariableInfo({ctx.attr.make_variable: " ".join(words)}),
     ]
 
-def _cc_info(ctx, cc_toolchain, flags_file, header):
+def _cc_info(ctx, cc_toolchain, flags_file, headers):
     """The files as inputs of the consumer's compile.
 
-    The header is a public header of this target, compiled the way `cc_library` compiles its
-    `hdrs`, so that it has a module map: under clang's `layering_check` a forced include is
-    checked like an `#include`, and a header that no module of a direct dep exports stops the
-    compile.  The response file is never included, so it only rides along as an input.  Under
-    msvc-cl the response file is not read, but its action still runs, so a flag that cannot be
-    applied stops the build rather than being dropped.
+    The headers (the one that stands for the response file, and the defines) are public
+    headers of this target, compiled the way `cc_library` compiles its `hdrs`, so that they
+    have a module map: under clang's `layering_check` a forced include is checked like an
+    `#include`, and a header that no module of a direct dep exports stops the compile.  The
+    response file is never included, so it only rides along as an input; the compile's cache
+    key follows it through the header that holds its lines.  Under msvc-cl the response file
+    is not read, but its action still runs, so a flag that cannot be applied stops the build
+    rather than being dropped.
     """
     direct = []
-    if header:
+    if headers:
         feature_configuration = cc_common.configure_features(
             ctx = ctx,
             cc_toolchain = cc_toolchain,
@@ -223,7 +256,7 @@ def _cc_info(ctx, cc_toolchain, flags_file, header):
             actions = ctx.actions,
             feature_configuration = feature_configuration,
             cc_toolchain = cc_toolchain,
-            public_hdrs = [header],
+            public_hdrs = headers,
         )
         direct.append(CcInfo(compilation_context = compilation_context))
     inputs = []
@@ -262,8 +295,11 @@ cc_library(
 )
 ```
 
-The variable expands to `@<response file>` for `copts` (not under `msvc-cl`, where cl.exe
-cannot read it) and to a forced include of a header for `defines`.
+The variable expands, for `copts`, to `@<response file>` and a forced include of the header
+that holds its lines, which keeps the flags in each compile's cache key (neither under
+`msvc-cl`, where cl.exe cannot read the response file), and, for `defines`, to a forced
+include of a header.  `cc_library`, `cc_binary` and `cc_test` all take the files through
+`deps`; `additional_compiler_inputs` does not stand in for it.
 """,
     attrs = {
         "copts": attr.string_dict(
