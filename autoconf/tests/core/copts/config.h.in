@@ -1,0 +1,11 @@
+/* Define to 1 if compiler supports -fno-strict-aliasing. */
+#undef HAVE_FLAG__FNO_STRICT_ALIASING
+
+/* Define to 1 if compiler supports -fexceptions. */
+#undef HAVE_FLAG__FEXCEPTIONS
+
+/* Define to 1 if compiler supports -mavx2. */
+#undef HAVE_FLAG__MAVX2
+
+/* Define to 1 if compiler supports -fno-such-option-anywhere. */
+#undef HAVE_FLAG__FNO_SUCH_OPTION_ANYWHERE

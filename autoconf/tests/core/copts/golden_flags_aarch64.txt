@@ -1,0 +1,2 @@
+-fexceptions
+-fno-strict-aliasing

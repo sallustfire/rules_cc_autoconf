@@ -12,6 +12,15 @@ stardoc(
 )
 
 stardoc(
+    name = "autoconf_copts",
+    out = "src/autoconf_copts.md",
+    input = "//autoconf:autoconf_copts.bzl",
+    table_of_contents_template = "@stardoc//stardoc:templates/markdown_tables/table_of_contents.vm",
+    tags = ["manual"],
+    deps = ["//autoconf:autoconf_copts_bzl"],
+)
+
+stardoc(
     name = "autoconf_defaults",
     out = "src/autoconf_defaults.md",
     input = "//autoconf:autoconf_defaults.bzl",
@@ -78,6 +87,7 @@ mdbook(
     name = "book",
     srcs = glob(["src/**/*.md"]) + [
         ":autoconf",
+        ":autoconf_copts",
         ":autoconf_defaults",
         ":autoconf_hdr",
         ":autoconf_linkopts",

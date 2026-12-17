@@ -6,6 +6,10 @@ load(
     _autoconf = "autoconf",
 )
 load(
+    ":autoconf_copts.bzl",
+    _autoconf_copts = "autoconf_copts",
+)
+load(
     ":autoconf_defaults.bzl",
     _autoconf_defaults = "autoconf_defaults",
 )
@@ -36,6 +40,7 @@ load(
 )
 
 autoconf = _autoconf
+autoconf_copts = _autoconf_copts
 autoconf_defaults = _autoconf_defaults
 
 autoconf_hdr = _autoconf_hdr

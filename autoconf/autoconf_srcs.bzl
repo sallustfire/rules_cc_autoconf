@@ -13,7 +13,7 @@ load(
     "merge_defaults",
     "merge_results",
 )
-load("//autoconf/private:condition_utils.bzl", "extract_condition_vars")
+load("//autoconf/private:condition_utils.bzl", "extract_condition_vars", "lookup_condition_var")
 load("//autoconf/private:providers.bzl", "CcAutoconfDefaultsInfo", "CcAutoconfInfo")
 
 def _package_relative_name(ctx, file):
@@ -76,61 +76,6 @@ def _output_name(ctx, file, naming_mode):
         return ctx.label.name + "/" + rel
 
     fail("Unknown autoconf_srcs naming mode: {}".format(naming_mode))
-
-def _lookup_var(var, all_cache, all_define, all_subst, src_label, rule_label):
-    """Look up a single variable name across cache/define/subst buckets.
-
-    A name may legitimately appear in more than one bucket (e.g. an
-    `AC_DEFINE` followed by an `AC_SUBST` of the same identifier). When the
-    matches all refer to the *same underlying result file* the lookup
-    succeeds; only genuinely distinct matches trigger the ambiguity error.
-
-    Buckets are not auto-resolved by priority: when an ambiguity occurs the
-    user is asked to disambiguate by using the canonical `ac_cv_*` cache
-    name (which is unique per check) instead of the shorter define / subst
-    name.
-
-    Returns:
-        The matched result `File`.
-    """
-    candidates = []
-    if var in all_cache:
-        candidates.append(("cache", all_cache[var]))
-    if var in all_define:
-        candidates.append(("define", all_define[var]))
-    if var in all_subst:
-        candidates.append(("subst", all_subst[var]))
-
-    if not candidates:
-        all_available = {
-            "cache": sorted(all_cache.keys()),
-            "define": sorted(all_define.keys()),
-            "subst": sorted(all_subst.keys()),
-        }
-        fail("Source `{}` requires `{}` which is not provided by any deps of `{}`. Available options: {}".format(
-            src_label,
-            var,
-            rule_label,
-            json.encode_indent(all_available, indent = " " * 4),
-        ))
-
-    distinct_paths = {}
-    for bucket, f in candidates:
-        distinct_paths[f.path] = (bucket, f)
-
-    if len(distinct_paths) != 1:
-        fail(("Source `{}` requires `{}` but it resolves to distinct results " +
-              "across deps of `{}`.\nMatches: {}\n" +
-              "Disambiguate by referencing the canonical `ac_cv_*` cache " +
-              "name of the specific check you want, rather than the shorter " +
-              "define / subst name.").format(
-            src_label,
-            var,
-            rule_label,
-            [(bucket, f.path) for (bucket, f) in candidates],
-        ))
-
-    return distinct_paths.values()[0][1]
 
 def _repository_relative(file):
     """The file's path within its repository.
@@ -202,7 +147,7 @@ def _autoconf_srcs_impl(ctx):
         dep_files = []
 
         for var in var_names:
-            results_file = _lookup_var(var, all_cache, all_define, all_subst, src, ctx.label)
+            results_file = lookup_condition_var(var, all_cache, all_define, all_subst, "Source `{}`".format(src), ctx.label)
             args.add_all([results_file], before_each = "--dep", format_each = "{}=%s".format(var))
             dep_files.append(results_file)
 

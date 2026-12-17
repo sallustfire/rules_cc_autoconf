@@ -52,6 +52,7 @@ but integrated cleanly into Bazel builds.
 - **`autoconf_hdr`** — Renders `config.h` (or other templates) from check results.
 - **`autoconf_srcs`** — Generates wrapped C/C++ sources and provides **`CcInfo`** so libraries and binaries compile against autoconf output.
 - **`autoconf_linkopts`** — Resolves **subst** values (for example from **`AC_SEARCH_LIBS`**) into linker inputs: on GCC/Clang, flags are passed via a response file; on **`msvc-cl`** / **`clang-cl`**, a small generated translation unit is compiled so library dependencies are applied in an MSVC-compatible way. See the Stardoc page [autoconf_linkopts](./autoconf_linkopts.md).
+- **`autoconf_copts`** — Turns check results into compile flags and defines for the target that reads it: flags whose condition holds (for example a flag **`AC_CHECK_C_COMPILER_FLAG`** found the compiler takes) go in a response file, and named defines go in a header the compile force-includes, so a flag follows the probe as configure's `CFLAGS` does. See [autoconf_copts](./autoconf_copts.md).
 - **`autoconf_toolchain`** — Supplies default check results for the workspace toolchain; optional override point. See [autoconf_toolchain](./autoconf_toolchain.md).
 
 ## Why not just run Autoconf?

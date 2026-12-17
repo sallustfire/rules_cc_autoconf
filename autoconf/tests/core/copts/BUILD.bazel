@@ -1,0 +1,151 @@
+load("@rules_cc//cc:cc_test.bzl", "cc_test")
+load("//autoconf:autoconf.bzl", "autoconf")
+load("//autoconf:autoconf_copts.bzl", "autoconf_copts")
+load("//autoconf:autoconf_hdr.bzl", "autoconf_hdr")
+load("//autoconf:autoconf_package_info.bzl", "autoconf_package_info")
+load("//autoconf:checks.bzl", "checks")
+load("//autoconf/tests:diff_test.bzl", "diff_test")
+load(":copts_test_suite.bzl", "copts_test_suite")
+
+# autoconf_copts: a flag applies when its condition over check results holds,
+# and a named define reaches the compile as config.h would render it.
+
+autoconf_package_info(
+    name = "package",
+    package_name = "test_copts",
+    package_version = "1.0.0",
+)
+
+autoconf(
+    name = "autoconf",
+    checks = [
+        # Taken by GCC and Clang on every CPU; no macro shows it.
+        checks.AC_CHECK_C_COMPILER_FLAG("-fno-strict-aliasing"),
+        # Taken by GCC and Clang, which then define __EXCEPTIONS in C.
+        checks.AC_CHECK_C_COMPILER_FLAG("-fexceptions"),
+        # Taken on x86_64 only, where the compiler then defines __AVX2__.
+        checks.AC_CHECK_C_COMPILER_FLAG("-mavx2"),
+        # Refused by every compiler: GCC and Clang fail on it and cl.exe and
+        # clang-cl skip it with a warning.  Applied, it would fail the test's
+        # compile under GCC and Clang.
+        checks.AC_CHECK_C_COMPILER_FLAG("-fno-such-option-anywhere"),
+        # Results that become definitions.
+        checks.AC_CHECK_SIZEOF(
+            "int",
+            define = "SIZEOF_INT",
+        ),
+        checks.AC_CHECK_HEADER(
+            "rules_cc_autoconf_no_such_header.h",
+            define = "HAVE_RULES_CC_AUTOCONF_NO_SUCH_HEADER_H",
+        ),
+    ],
+    deps = [
+        ":package",
+        "//autoconf/macros/AC_SYS_LARGEFILE",
+    ],
+)
+
+autoconf_hdr(
+    name = "config",
+    out = "config.h",
+    template = "config.h.in",
+    deps = [":autoconf"],
+)
+
+_COPTS = {
+    "-fexceptions": "HAVE_FLAG__FEXCEPTIONS",
+    "-fno-strict-aliasing": "HAVE_FLAG__FNO_STRICT_ALIASING",
+    "-fno-such-option-anywhere": "HAVE_FLAG__FNO_SUCH_OPTION_ANYWHERE",
+    "-mavx2": "HAVE_FLAG__MAVX2",
+}
+
+_DEFINES = [
+    "SIZEOF_INT",
+    "_FILE_OFFSET_BITS",
+    "HAVE_RULES_CC_AUTOCONF_NO_SUCH_HEADER_H",
+]
+
+autoconf_copts(
+    name = "copts",
+    copts = _COPTS,
+    defines = _DEFINES,
+    deps = [":autoconf"],
+)
+
+# Each flag is on in the compile exactly when its check said the compiler
+# takes it; the defines are there before any include.  Under msvc-cl every
+# flag check comes out off (D9002), so the response file stays empty and the
+# build goes on.
+cc_test(
+    name = "test_copts",
+    srcs = [
+        "test_copts.c",
+        ":config.h",
+    ],
+    copts = ["$(AUTOCONF_COPTS)"],
+    # Clang checks the forced include like an `#include`: the header must come
+    # from a module of a direct dep.  Toolchains without the feature ignore it.
+    features = ["layering_check"],
+    toolchains = [":copts"],
+    deps = [":copts"],
+)
+
+# The files themselves, one target each so each is a single file.
+autoconf_copts(
+    name = "flags_only",
+    copts = _COPTS,
+    deps = [":autoconf"],
+)
+
+autoconf_copts(
+    name = "defines_only",
+    defines = _DEFINES,
+    deps = [":autoconf"],
+)
+
+diff_test(
+    name = "diff_test_flags_x86_64",
+    file1 = "golden_flags_x86_64.txt",
+    file2 = ":flags_only",
+    target_compatible_with = ["@platforms//cpu:x86_64"] + select({
+        "//autoconf/tests:msvc_like": ["@platforms//:incompatible"],
+        "//conditions:default": [],
+    }),
+)
+
+diff_test(
+    name = "diff_test_flags_aarch64",
+    file1 = "golden_flags_aarch64.txt",
+    file2 = ":flags_only",
+    target_compatible_with = ["@platforms//cpu:aarch64"] + select({
+        "//autoconf/tests:msvc_like": ["@platforms//:incompatible"],
+        "//conditions:default": [],
+    }),
+)
+
+diff_test(
+    name = "diff_test_defines",
+    file1 = "golden_defines.h",
+    file2 = ":defines_only",
+)
+
+# A define the deps do not define, a flag whose condition names no result.
+autoconf_copts(
+    name = "unknown_define",
+    defines = ["NO_SUCH_DEFINE_ANYWHERE"],
+    tags = ["manual"],
+    deps = [":autoconf"],
+)
+
+autoconf_copts(
+    name = "unknown_condition",
+    copts = {"-fno-strict-aliasing": "NO_SUCH_RESULT_ANYWHERE"},
+    tags = ["manual"],
+    deps = [":autoconf"],
+)
+
+copts_test_suite(
+    name = "copts_test_suite",
+    unknown_condition = ":unknown_condition",
+    unknown_define = ":unknown_define",
+)

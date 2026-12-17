@@ -1,0 +1,39 @@
+load("@rules_cc//cc:cc_binary.bzl", "cc_binary")
+load("@rules_cc//cc:cc_library.bzl", "cc_library")
+load("@rules_cc//cc:cc_test.bzl", "cc_test")
+load("//tools/cxxopts:cxxopts.bzl", "cxxopts", "linkopts")
+
+cc_library(
+    name = "copts_select",
+    srcs = ["copts_gen.cc"],
+    hdrs = ["copts_gen.h"],
+    cxxopts = cxxopts(),
+    deps = [
+        "//autoconf/private/checker:check_types",
+        "//autoconf/private/checker:condition_evaluator",
+    ],
+)
+
+cc_test(
+    name = "copts_gen_test",
+    srcs = ["copts_gen_test.cc"],
+    cxxopts = cxxopts(),
+    deps = [
+        ":copts_select",
+        "//autoconf/private/checker:check_types",
+    ],
+)
+
+cc_binary(
+    name = "copts_gen",
+    srcs = ["main.cc"],
+    cxxopts = cxxopts(),
+    linkopts = linkopts(),
+    visibility = ["//visibility:public"],
+    deps = [
+        ":copts_select",
+        "//autoconf/private/checker:check_types",
+        "//autoconf/private/common:file_util",
+        "//tools/json",
+    ],
+)
